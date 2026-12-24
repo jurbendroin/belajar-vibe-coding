@@ -1,58 +1,46 @@
-# Project: Bun + ElysiaJS + Drizzle ORM + MySQL
+# belajar-vibe-coding
 
-A modern, lightweight, high-performance web service built with [Bun](https://bun.sh/), [ElysiaJS](https://elysiajs.com/), [Drizzle ORM](https://orm.drizzle.team/), and MySQL.
+Backend API menggunakan **Bun**, **ElysiaJS**, **Drizzle ORM**, dan **MySQL**.
 
-## Prerequisites
-- [Bun](https://bun.sh/) (v1.0+)
-- MySQL Server
+## Tech Stack
+- **Runtime & Package Manager:** Bun
+- **Web Framework:** ElysiaJS
+- **ORM & Migrasi:** Drizzle ORM & Drizzle Kit
+- **Database:** MySQL (`mysql2`)
 
-## Setup
+## Prasyarat
+- [Bun](https://bun.sh) sudah terinstal.
+- Server MySQL sudah berjalan dan memiliki database kosong (misalnya `app_db`).
 
-1. **Clone repository & navigate to project folder:**
-   ```bash
-   cd belajar-vibe-coding
-   ```
+## Setup & Menjalankan Project
 
-2. **Install dependencies:**
+1. **Instal dependency**
    ```bash
    bun install
    ```
 
-3. **Configure environment:**
-   Copy `.env.example` to `.env` and fill in your MySQL credentials:
+2. **Konfigurasi environment**
+   Salin `.env.example` menjadi `.env`, lalu sesuaikan nilai `PORT` dan `DATABASE_URL`:
    ```bash
    cp .env.example .env
    ```
 
-4. **Database Migrations (Optional / Drizzle Kit):**
-   Push schema changes directly or generate migration files:
+3. **Generate / terapkan schema database**
    ```bash
    bun run db:push
-   # or
-   bun run db:generate
    ```
+   *(Atau gunakan `bun run db:generate` lalu `bun run db:migrate` untuk workflow berbasis file migrasi.)*
 
-## Running the Application
+4. **Jalankan server**
+   - Development (auto-reload):
+     ```bash
+     bun run dev
+     ```
+   - Production:
+     ```bash
+     bun run start
+     ```
 
-- **Development mode (with auto-reload):**
-  ```bash
-  bun run dev
-  ```
-- **Production start:**
-  ```bash
-  bun run start
-  ```
-- **Run tests:**
-  ```bash
-  bun test
-  ```
-- **Build production bundle:**
-  ```bash
-  bun run build
-  ```
-
-## Available Endpoints
-
-- `GET /` - Root status message
-- `GET /health` - Health check status
-- `GET /users` - List users via Drizzle ORM from MySQL
+## Endpoint Tersedia
+- `GET /` — Cek apakah API aktif.
+- `GET /health` — Cek status server dan koneksi ke database MySQL.

@@ -1,14 +1,10 @@
 import { defineConfig } from "drizzle-kit";
 
 export default defineConfig({
-  schema: "./src/schema.ts",
-  out: "./drizzle",
   dialect: "mysql",
+  schema: "./src/db/schema.ts",
+  out: "./drizzle",
   dbCredentials: {
-    host: process.env.MYSQL_HOST || "localhost",
-    port: Number(process.env.MYSQL_PORT) || 3306,
-    user: process.env.MYSQL_USER || "root",
-    password: process.env.MYSQL_PASSWORD || "",
-    database: process.env.MYSQL_DATABASE || "my_app_db",
+    url: process.env.DATABASE_URL ?? "",
   },
 });
