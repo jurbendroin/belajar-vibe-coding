@@ -1,5 +1,10 @@
 import { Elysia, t } from "elysia";
-import { EmailAlreadyExistsError, registerUser } from "../services/users-service";
+import {
+  EmailAlreadyExistsError,
+  InvalidCredentialsError,
+  loginUser,
+  registerUser,
+} from "../services/users-service";
 
 export const usersRoutes = new Elysia().post(
   "/api/users",
@@ -32,4 +37,28 @@ export const usersRoutes = new Elysia().post(
       password: t.String({ minLength: 1 }),
     }),
   },
-);
+)
+  .post(
+    "/api/users/login",
+    async ({ body, set }) => {
+      try {
+        const token = await loginUser(body);
+        set.status = 200;
+        return { data: token };
+      } catch (error) {
+        if (error instanceof InvalidCredentialsError) {
+          set.status = 401;
+          return { error: "Email atau password salah" };
+        }
+
+        set.status = 500;
+        return { error: "Terjadi kesalahan pada server" };
+      }
+    },
+    {
+      body: t.Object({
+        email: t.String({ minLength: 1 }),
+        password: t.String({ minLength: 1 }),
+      }),
+    },
+  );
