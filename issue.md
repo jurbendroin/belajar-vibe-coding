@@ -1,57 +1,48 @@
-# Fitur Login User (`POST /api/users/login`) & Tabel `sessions`
+# Fitur Get Current User (`GET /api/users/current`)
 
 ## Tujuan
-Mengimplementasikan fitur login user pada project ini dengan cara memverifikasi `email` dan `password` (hash bcrypt) terhadap tabel `users`, membuat token session berupa **UUID**, menyimpannya ke tabel `sessions`, dan mengembalikan token tersebut ke client.
+Mengimplementasikan endpoint untuk mengambil data profil user yang sedang login berdasarkan token session yang dikirim melalui header `Authorization: Bearer <token>`.
 
 > **Konteks untuk implementor (Junior Programmer / Model AI):**
 > Project ini sudah memiliki:
-> - Setup Bun + ElysiaJS + Drizzle ORM + MySQL/MariaDB.
-> - Tabel `users` di `src/db/schema.ts`.
-> - Fitur registrasi user di `src/services/users-service.ts` (`registerUser`) dan `src/routes/users-route.ts` (`POST /api/users`).
-> - Entry point `src/index.ts` yang sudah mendaftarkan `.use(usersRoutes)`.
+> - Tabel `users` (`id`, `name`, `email`, `password`, `created_at`) dan tabel `sessions` (`id`, `token`, `user_id`, `created_at`) di `src/db/schema.ts`.
+> - Fitur registrasi (`POST /api/users`) dan login (`POST /api/users/login`) di `src/services/users-service.ts` dan `src/routes/users-route.ts`.
+> - `src/index.ts` yang sudah mendaftarkan `.use(usersRoutes)`.
 >
-> Tugas Anda adalah **menambahkan** tabel `sessions` dan fitur login tanpa merusak fitur registrasi yang sudah berjalan. **Tidak perlu menginstal dependency tambahan** karena `Bun.password.verify()` dan `crypto.randomUUID()` sudah bawaan Bun.
+> **Catatan penting terkait token:** Token login disimpan di tabel **`sessions`** (kolom `sessions.token` yang berelasi ke `users.id`), **bukan** di tabel `users`. Oleh karena itu, **tidak perlu mengubah skema database** dan **tidak perlu menginstal dependency baru**.
 
 ---
 
 ## Spesifikasi Teknis
 
-### 1. Skema Tabel `sessions`
-Tambahkan tabel baru bernama `sessions` di `src/db/schema.ts`:
+### 1. Kontrak API
 
-| Kolom (DB) | Property (TS) | Tipe & Constraint |
-| --- | --- | --- |
-| `id` | `id` | `int`, `AUTO_INCREMENT`, `PRIMARY KEY` |
-| `token` | `token` | `varchar(255)`, `NOT NULL` *(diisi UUID; disarankan `unique`)* |
-| `user_id` | `userId` | `int`, `NOT NULL`, `FOREIGN KEY` → `users.id` |
-| `created_at` | `createdAt` | `timestamp`, `NOT NULL`, `DEFAULT CURRENT_TIMESTAMP` |
-
-### 2. Kontrak API
-
-- **Endpoint:** `POST /api/users/login`
-- **Request Body:**
-  ```json
-  {
-    "email": "eko@locahost",
-    "password": "rahasia"
-  }
+- **Endpoint:** `GET /api/users/current`
+- **Header Wajib:**
+  ```http
+  Authorization: Bearer <token>
   ```
 - **Response Body (Success — HTTP `200`):**
   ```json
   {
-    "data": "token"
+    "data": {
+      "id": 1,
+      "name": "Eko",
+      "email": "eko@locahost",
+      "created_at": "2026-12-25T00:37:54.000Z"
+    }
   }
   ```
-  *(Nilai `"token"` berupa string UUID hasil `crypto.randomUUID()` yang tersimpan di tabel `sessions`.)*
+  *(Pastikan field `password` **tidak pernah** ikut dikembalikan, dan nama field waktu menggunakan `created_at` sesuai kontrak.)*
 - **Response Body (Error — HTTP `401`):**
   ```json
   {
-    "error": "Email atau password salah"
+    "error": "Unauthorized"
   }
   ```
-  *(Gunakan pesan dan status yang sama baik ketika email tidak ditemukan maupun ketika password salah.)*
+  *(Catatan: pada draft awal tertulis `"Unthorized"`; diimplementasikan menggunakan ejaan standar `"Unauthorized"`.)*
 
-### 3. Struktur Folder & Penamaan File
+### 2. Struktur Folder & Penamaan File
 Pertahankan konvensi yang sudah ada di dalam `src/`:
 - `src/routes/` — routing ElysiaJS, format nama `<resource>-route.ts`
 - `src/services/` — logika bisnis & query database, format nama `<resource>-service.ts`
@@ -60,102 +51,101 @@ Pertahankan konvensi yang sudah ada di dalam `src/`:
 src/
 ├── db/
 │   ├── index.ts              # tidak perlu diubah
-│   └── schema.ts             # UPDATE: tambah definisi tabel sessions
+│   └── schema.ts             # tidak perlu diubah (tabel users & sessions sudah ada)
 ├── routes/
 │   ├── health.ts             # tidak perlu diubah
-│   └── users-route.ts        # UPDATE: tambah route POST /api/users/login
+│   └── users-route.ts        # UPDATE: tambah route GET /api/users/current
 ├── services/
-│   └── users-service.ts      # UPDATE: tambah logic loginUser & InvalidCredentialsError
+│   └── users-service.ts      # UPDATE: tambah UnauthorizedError & getCurrentUser
 └── index.ts                  # tidak perlu diubah (sudah .use(usersRoutes))
 ```
 
 ---
 
 ## Catatan Penting / Hal yang Perlu Dihindari
-1. **Import database harus dari `../db/index`**, bukan `../db`, karena di repo ini terdapat file `src/db.ts` yang dapat menimpa resolusi modul folder `src/db/`.
-2. **Gunakan `int("id").autoincrement().primaryKey()`**, bukan `serial()`, agar kompatibel dengan MariaDB. Pastikan `user_id` juga bertipe `int` (cocok dengan `users.id`) supaya foreign key valid.
-3. **Jika `bun run db:push` gagal dengan `ER_MULTIPLE_PRI_KEY` pada tabel `users`:** ini adalah quirk `drizzle-kit` saat meng-introspect MariaDB. Jangan asal menghapus data di tabel `users`; buat tabel `sessions` dari SQL migrasi yang dihasilkan `bun run db:generate` (atau jalankan hanya perintah `CREATE TABLE sessions ...` ke database).
-4. **Jangan perketat validasi email** dengan format regex/TLD yang menolak `"eko@locahost"`. Gunakan `t.String({ minLength: 1 })` seperti pada route registrasi.
-5. **Jangan taruh query DB atau logika verifikasi password di file route.** Semua logika bisnis harus berada di `src/services/users-service.ts`.
-6. **Jangan mengubah perilaku `POST /api/users`** (registrasi) yang sudah ada.
-7. **Out of scope:** jangan menambahkan fitur logout, middleware auth, JWT, atau masa berlaku/expiry session pada issue ini.
+1. **Jangan membuat kolom `token` di tabel `users`.** Gunakan tabel `sessions` (`innerJoin` antara `sessions` dan `users` lewat `sessions.userId = users.id`).
+2. **Import database harus tetap dari `../db/index`**, bukan `../db`, karena ada file `src/db.ts` di repo ini yang dapat menimpa resolusi modul folder `src/db/`.
+3. **Jangan kembalikan kolom `password`** ke response API. Pilih hanya `id`, `name`, `email`, dan `createdAt` saat melakukan query Drizzle.
+4. **Perhatikan penamaan field response:** properti Drizzle di `src/db/schema.ts` adalah `createdAt` (camelCase), sedangkan kontrak API meminta `created_at` (snake_case). Lakukan mapping saat mengembalikan object user.
+5. **Parsing header `Authorization` harus ketat tapi aman:**
+   - Jika header tidak ada → `401` `{ "error": "Unauthorized" }`.
+   - Jika tidak diawali `"Bearer "` (atau token setelah `"Bearer "` kosong/spasi saja) → `401` `{ "error": "Unauthorized" }`.
+   - Jika token tidak ditemukan di tabel `sessions` → `401` `{ "error": "Unauthorized" }`.
+6. **Jangan mengubah perilaku `POST /api/users` dan `POST /api/users/login`** yang sudah berjalan.
+7. **Out of scope:** jangan menambahkan middleware global, JWT, refresh token, atau endpoint logout pada issue ini.
 
 ---
 
 ## Tahapan Implementasi
 
-### Tahap 1: Tambahkan Tabel `sessions` di `src/db/schema.ts`
-- [ ] Buka `src/db/schema.ts`.
-- [ ] Tanpa mengubah tabel `users` yang sudah ada, tambahkan ekspor tabel `sessions` menggunakan `mysqlTable("sessions", ...)`:
-  - `id`: `int("id").autoincrement().primaryKey()`
-  - `token`: `varchar("token", { length: 255 }).notNull().unique()`
-  - `userId`: `int("user_id").notNull().references(() => users.id, { onDelete: "cascade" })`
-  - `createdAt`: `timestamp("created_at").defaultNow().notNull()`
-- [ ] Terapkan skema ke database MariaDB/MySQL:
-  - Jalankan `bun run db:push`.
-  - Jika muncul error `ER_MULTIPLE_PRI_KEY` pada tabel `users` yang sudah ada, jalankan `bun run db:generate` lalu terapkan query `CREATE TABLE sessions ...` ke database tanpa menghapus tabel `users`.
-- [ ] Verifikasi tabel `sessions` sudah benar-benar terbentuk di database beserta foreign key `user_id` → `users(id)`.
-
-### Tahap 2: Tambahkan Logika Login di `src/services/users-service.ts`
-Ikuti pola yang sudah ada pada `RegisterUserInput`, `EmailAlreadyExistsError`, dan `registerUser`:
-- [ ] Import `sessions` dari `../db/schema` (pastikan import `db` tetap dari `../db/index`).
-- [ ] Tambahkan interface `LoginUserInput`:
+### Tahap 1: Tambahkan Logika `getCurrentUser` di `src/services/users-service.ts`
+Ikuti pola yang sudah ada pada `EmailAlreadyExistsError` dan `InvalidCredentialsError`:
+- [ ] Pastikan import `db` tetap dari `../db/index`, dan `sessions`, `users` dari `../db/schema`.
+- [ ] Tambahkan interface `CurrentUser`:
+  - `id: number`
+  - `name: string`
   - `email: string`
-  - `password: string`
-- [ ] Tambahkan custom error `InvalidCredentialsError extends Error` dengan pesan `"Email atau password salah"` dan `this.name = "InvalidCredentialsError"`.
-- [ ] Tambahkan fungsi `export async function loginUser(input: LoginUserInput): Promise<string>`:
-  1. Query tabel `users` berdasarkan `email` (`.where(eq(users.email, input.email)).limit(1)`), ambil kolom `id` dan `password`.
-  2. Jika hasil query kosong, lempar `new InvalidCredentialsError()`.
-  3. Verifikasi password menggunakan `await Bun.password.verify(input.password, user.password)`.
-  4. Jika hasil verifikasi `false`, lempar `new InvalidCredentialsError()`.
-  5. Buat token UUID baru dengan `const token = crypto.randomUUID()`.
-  6. Simpan session ke tabel `sessions` menggunakan `await db.insert(sessions).values({ token, userId: user.id })`.
-  7. Kembalikan `token`.
+  - `created_at: Date`
+- [ ] Tambahkan custom error `UnauthorizedError extends Error` dengan pesan `"Unauthorized"` dan `this.name = "UnauthorizedError"`.
+- [ ] Tambahkan fungsi `export async function getCurrentUser(token: string): Promise<CurrentUser>`:
+  1. Jika `!token.trim()`, lempar `new UnauthorizedError()`.
+  2. Query gabungan (`innerJoin`) dari tabel `sessions` ke tabel `users` berdasarkan `eq(sessions.userId, users.id)` dan filter `eq(sessions.token, token)` dengan `.limit(1)`:
+     - Select hanya: `id: users.id`, `name: users.name`, `email: users.email`, `createdAt: users.createdAt`.
+  3. Jika hasil query kosong, lempar `new UnauthorizedError()`.
+  4. Kembalikan object sesuai format API:
+     ```ts
+     return {
+       id: user.id,
+       name: user.name,
+       email: user.email,
+       created_at: user.createdAt,
+     };
+     ```
 
-### Tahap 3: Tambahkan Endpoint `POST /api/users/login` di `src/routes/users-route.ts`
-- [ ] Import `InvalidCredentialsError` dan `loginUser` dari `../services/users-service`.
-- [ ] Chain `.post("/api/users/login", ...)` pada `usersRoutes` yang sudah ada (sehingga tetap terekspor dari satu instance `usersRoutes` dan tidak perlu mengubah `src/index.ts`).
-- [ ] Tambahkan validasi request body menggunakan schema Elysia `t`:
-  - `email: t.String({ minLength: 1 })`
-  - `password: t.String({ minLength: 1 })`
-- [ ] Di dalam handler:
-  1. Panggil `const token = await loginUser(body)`.
-  2. Jika berhasil: atur `set.status = 200` dan return `{ data: token }`.
-  3. Jika tertangkap `error instanceof InvalidCredentialsError`: atur `set.status = 401` dan return `{ error: "Email atau password salah" }`.
-  4. Jika error tak terduga lainnya: atur `set.status = 500` dan return `{ error: "Terjadi kesalahan pada server" }` (jangan bocorkan stack trace atau pesan error DB ke response).
+### Tahap 2: Tambahkan Endpoint `GET /api/users/current` di `src/routes/users-route.ts`
+- [ ] Import `UnauthorizedError` dan `getCurrentUser` dari `../services/users-service`.
+- [ ] Chain `.get("/api/users/current", ...)` pada `usersRoutes` yang sudah ada (sehingga otomatis terdaftar lewat `.use(usersRoutes)` di `src/index.ts`).
+- [ ] Di dalam handler `async ({ headers, set }) => { ... }`:
+  1. Ambil nilai header `const authorization = headers.authorization;`.
+  2. Validasi format `Bearer <token>`:
+     - Pastikan `authorization` ada dan diawali `"Bearer "` (misal `authorization.startsWith("Bearer ")`).
+     - Ambil token: `const token = authorization.slice("Bearer ".length).trim();`.
+     - Jika tidak valid atau `token` kosong: atur `set.status = 401` dan return `{ error: "Unauthorized" }`.
+  3. Panggil `const user = await getCurrentUser(token)`.
+  4. Jika berhasil: atur `set.status = 200` dan return `{ data: user }`.
+  5. Jika tertangkap `error instanceof UnauthorizedError`: atur `set.status = 401` dan return `{ error: "Unauthorized" }`.
+  6. Jika error tak terduga lainnya: atur `set.status = 500` dan return `{ error: "Terjadi kesalahan pada server" }` (jangan bocorkan stack trace atau detail DB).
 
-### Tahap 4: Verifikasi & Pengujian
+### Tahap 3: Verifikasi & Pengujian
 - [ ] Jalankan pengecekan tipe TypeScript:
   ```bash
   bun run typecheck
   ```
   Pastikan tidak ada error.
-- [ ] Pastikan server berjalan (`bun run dev` atau `bun run start`).
-- [ ] Siapkan minimal 1 user yang sudah terdaftar (bisa memakai user hasil registrasi `POST /api/users` seperti `eko@locahost` / `rahasia`).
-- [ ] Uji semua skenario berikut terhadap `POST /api/users/login`:
-  1. **Login sukses** (email & password benar):
-     - HTTP status `200`
-     - Body `{ "data": "<string-uuid>" }`
-     - Pastikan ada baris baru di tabel `sessions` dengan `token` yang sama persis dan `user_id` sesuai user tersebut.
-  2. **Email tidak terdaftar**:
-     - HTTP status `401`
-     - Body `{ "error": "Email atau password salah" }`
-     - Pastikan tidak ada baris baru yang masuk ke tabel `sessions`.
-  3. **Password salah** (email benar):
-     - HTTP status `401`
-     - Body `{ "error": "Email atau password salah" }`
-     - Pastikan tidak ada baris baru yang masuk ke tabel `sessions`.
-  4. **Request body kosong atau tidak lengkap**:
-     - Ditolak oleh validasi ElysiaJS (HTTP `400` / `422`).
-- [ ] Pastikan endpoint lama `POST /api/users` tetap berjalan normal (tidak terpengaruh perubahan).
+- [ ] Jalankan server (`bun run dev` atau `bun run start`).
+- [ ] Dapatkan token valid dengan login melalui `POST /api/users/login` (atau gunakan token yang sudah ada di tabel `sessions`).
+- [ ] Uji semua skenario berikut terhadap `GET /api/users/current`:
+  1. **Token valid** (`Authorization: Bearer <token-valid>`):
+     - HTTP status `200`.
+     - Body berisi `{ "data": { "id", "name", "email", "created_at" } }`.
+     - Pastikan **tidak ada** field `password` di response.
+  2. **Tanpa header `Authorization`**:
+     - HTTP status `401`.
+     - Body `{ "error": "Unauthorized" }`.
+  3. **Format header salah** (misal `Authorization: <token>` tanpa `Bearer `, atau `Authorization: Bearer ` kosong):
+     - HTTP status `401`.
+     - Body `{ "error": "Unauthorized" }`.
+  4. **Token tidak ditemukan / palsu** (`Authorization: Bearer token-tidak-valid`):
+     - HTTP status `401`.
+     - Body `{ "error": "Unauthorized" }`.
+- [ ] Pastikan endpoint `POST /api/users` dan `POST /api/users/login` tetap berjalan normal.
 
 ---
 
 ## Kriteria Selesai (Acceptance Criteria)
-- [ ] Tabel `sessions` ada di database dengan kolom `id`, `token` (UUID), `user_id` (FK ke `users.id`), dan `created_at` (`DEFAULT CURRENT_TIMESTAMP`).
-- [ ] `POST /api/users/login` dengan kredensial benar mengembalikan HTTP `200` dan `{ "data": "<uuid>" }`, serta menyimpan session ke tabel `sessions`.
-- [ ] `POST /api/users/login` dengan email tidak ditemukan atau password salah mengembalikan HTTP `401` dan `{ "error": "Email atau password salah" }`.
-- [ ] Request body tidak valid ditolak dengan HTTP `400` / `422`.
-- [ ] Logika bisnis & query database berada di `src/services/users-service.ts`, sedangkan definisi route & validasi HTTP berada di `src/routes/users-route.ts`.
+- [ ] `GET /api/users/current` dengan `Authorization: Bearer <token-valid>` mengembalikan HTTP `200` dan `{ "data": { "id", "name", "email", "created_at" } }` tanpa field `password`.
+- [ ] `GET /api/users/current` tanpa header, format header salah, atau token tidak ditemukan di tabel `sessions` mengembalikan HTTP `401` dan `{ "error": "Unauthorized" }`.
+- [ ] Tidak ada perubahan skema database (tetap memakai tabel `users` dan `sessions` yang sudah ada).
+- [ ] Logika bisnis & query database berada di `src/services/users-service.ts`, sedangkan routing & parsing header HTTP berada di `src/routes/users-route.ts`.
 - [ ] `bun run typecheck` lulus tanpa error.
-- [ ] Fitur registrasi `POST /api/users` tetap berfungsi seperti sebelumnya.
+- [ ] Endpoint `POST /api/users` dan `POST /api/users/login` tidak terpengaruh dan tetap berfungsi.
