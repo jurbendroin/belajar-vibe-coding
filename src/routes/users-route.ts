@@ -4,9 +4,18 @@ import {
   getCurrentUser,
   InvalidCredentialsError,
   loginUser,
+  logoutUser,
   registerUser,
   UnauthorizedError,
 } from "../services/users-service";
+
+function extractBearerToken(authorization?: string): string | null {
+  if (!authorization || !authorization.startsWith("Bearer ")) {
+    return null;
+  }
+  const token = authorization.slice("Bearer ".length).trim();
+  return token || null;
+}
 
 export const usersRoutes = new Elysia().post(
   "/api/users",
@@ -65,13 +74,7 @@ export const usersRoutes = new Elysia().post(
     },
   )
   .get("/api/users/current", async ({ headers, set }) => {
-    const authorization = headers.authorization;
-    if (!authorization || !authorization.startsWith("Bearer ")) {
-      set.status = 401;
-      return { error: "Unauthorized" };
-    }
-
-    const token = authorization.slice("Bearer ".length).trim();
+    const token = extractBearerToken(headers.authorization);
     if (!token) {
       set.status = 401;
       return { error: "Unauthorized" };
@@ -81,6 +84,27 @@ export const usersRoutes = new Elysia().post(
       const user = await getCurrentUser(token);
       set.status = 200;
       return { data: user };
+    } catch (error) {
+      if (error instanceof UnauthorizedError) {
+        set.status = 401;
+        return { error: "Unauthorized" };
+      }
+
+      set.status = 500;
+      return { error: "Terjadi kesalahan pada server" };
+    }
+  })
+  .delete("/api/users/logout", async ({ headers, set }) => {
+    const token = extractBearerToken(headers.authorization);
+    if (!token) {
+      set.status = 401;
+      return { error: "Unauthorized" };
+    }
+
+    try {
+      await logoutUser(token);
+      set.status = 200;
+      return { data: "OK" };
     } catch (error) {
       if (error instanceof UnauthorizedError) {
         set.status = 401;

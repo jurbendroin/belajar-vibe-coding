@@ -121,3 +121,15 @@ export async function getCurrentUser(token: string): Promise<CurrentUser> {
     created_at: user.createdAt,
   };
 }
+
+/** Deletes a session token from the database. */
+export async function logoutUser(token: string): Promise<void> {
+  if (!token.trim()) {
+    throw new UnauthorizedError();
+  }
+
+  const [result] = await db.delete(sessions).where(eq(sessions.token, token));
+  if (result.affectedRows === 0) {
+    throw new UnauthorizedError();
+  }
+}
