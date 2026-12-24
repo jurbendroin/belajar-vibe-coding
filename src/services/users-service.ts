@@ -76,3 +76,48 @@ export async function loginUser(input: LoginUserInput): Promise<string> {
 
   return token;
 }
+
+export interface CurrentUser {
+  id: number;
+  name: string;
+  email: string;
+  created_at: Date;
+}
+
+export class UnauthorizedError extends Error {
+  constructor() {
+    super("Unauthorized");
+    this.name = "UnauthorizedError";
+  }
+}
+
+/** Retrieves the currently authenticated user by session token. */
+export async function getCurrentUser(token: string): Promise<CurrentUser> {
+  if (!token.trim()) {
+    throw new UnauthorizedError();
+  }
+
+  const result = await db
+    .select({
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      createdAt: users.createdAt,
+    })
+    .from(sessions)
+    .innerJoin(users, eq(sessions.userId, users.id))
+    .where(eq(sessions.token, token))
+    .limit(1);
+
+  const user = result[0];
+  if (!user) {
+    throw new UnauthorizedError();
+  }
+
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    created_at: user.createdAt,
+  };
+}

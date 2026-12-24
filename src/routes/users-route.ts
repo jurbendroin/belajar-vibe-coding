@@ -1,9 +1,11 @@
 import { Elysia, t } from "elysia";
 import {
   EmailAlreadyExistsError,
+  getCurrentUser,
   InvalidCredentialsError,
   loginUser,
   registerUser,
+  UnauthorizedError,
 } from "../services/users-service";
 
 export const usersRoutes = new Elysia().post(
@@ -61,4 +63,31 @@ export const usersRoutes = new Elysia().post(
         password: t.String({ minLength: 1 }),
       }),
     },
-  );
+  )
+  .get("/api/users/current", async ({ headers, set }) => {
+    const authorization = headers.authorization;
+    if (!authorization || !authorization.startsWith("Bearer ")) {
+      set.status = 401;
+      return { error: "Unauthorized" };
+    }
+
+    const token = authorization.slice("Bearer ".length).trim();
+    if (!token) {
+      set.status = 401;
+      return { error: "Unauthorized" };
+    }
+
+    try {
+      const user = await getCurrentUser(token);
+      set.status = 200;
+      return { data: user };
+    } catch (error) {
+      if (error instanceof UnauthorizedError) {
+        set.status = 401;
+        return { error: "Unauthorized" };
+      }
+
+      set.status = 500;
+      return { error: "Terjadi kesalahan pada server" };
+    }
+  });
