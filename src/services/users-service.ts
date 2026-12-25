@@ -93,7 +93,8 @@ export class UnauthorizedError extends Error {
 
 /** Retrieves the currently authenticated user by session token. */
 export async function getCurrentUser(token: string): Promise<CurrentUser> {
-  if (!token.trim()) {
+  const normalizedToken = token.trim();
+  if (!normalizedToken) {
     throw new UnauthorizedError();
   }
 
@@ -106,7 +107,7 @@ export async function getCurrentUser(token: string): Promise<CurrentUser> {
     })
     .from(sessions)
     .innerJoin(users, eq(sessions.userId, users.id))
-    .where(eq(sessions.token, token))
+    .where(eq(sessions.token, normalizedToken))
     .limit(1);
 
   const user = result[0];
@@ -120,4 +121,19 @@ export async function getCurrentUser(token: string): Promise<CurrentUser> {
     email: user.email,
     created_at: user.createdAt,
   };
+}
+
+/** Deletes a session token from the database. */
+export async function logoutUser(token: string): Promise<void> {
+  const normalizedToken = token.trim();
+  if (!normalizedToken) {
+    throw new UnauthorizedError();
+  }
+
+  const [result] = await db
+    .delete(sessions)
+    .where(eq(sessions.token, normalizedToken));
+  if (result.affectedRows === 0) {
+    throw new UnauthorizedError();
+  }
 }

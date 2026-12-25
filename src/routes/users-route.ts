@@ -4,9 +4,45 @@ import {
   getCurrentUser,
   InvalidCredentialsError,
   loginUser,
+  logoutUser,
   registerUser,
   UnauthorizedError,
 } from "../services/users-service";
+
+function extractBearerToken(authorization?: string): string | null {
+  if (!authorization) {
+    return null;
+  }
+  const match = authorization.trim().match(/^Bearer\s+(\S+)$/i);
+  return match?.[1] ?? null;
+}
+
+async function withAuthenticatedToken<T>(
+  authorization: string | undefined,
+  set: { status?: number | string },
+  handler: (token: string) => Promise<T>,
+): Promise<{ data: T } | { error: string }> {
+  const token = extractBearerToken(authorization);
+  if (!token) {
+    set.status = 401;
+    return { error: "Unauthorized" };
+  }
+
+  try {
+    const data = await handler(token);
+    set.status = 200;
+    return { data };
+  } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      set.status = 401;
+      return { error: "Unauthorized" };
+    }
+
+    console.error(error);
+    set.status = 500;
+    return { error: "Terjadi kesalahan pada server" };
+  }
+}
 
 export const usersRoutes = new Elysia().post(
   "/api/users",
@@ -64,30 +100,12 @@ export const usersRoutes = new Elysia().post(
       }),
     },
   )
-  .get("/api/users/current", async ({ headers, set }) => {
-    const authorization = headers.authorization;
-    if (!authorization || !authorization.startsWith("Bearer ")) {
-      set.status = 401;
-      return { error: "Unauthorized" };
-    }
-
-    const token = authorization.slice("Bearer ".length).trim();
-    if (!token) {
-      set.status = 401;
-      return { error: "Unauthorized" };
-    }
-
-    try {
-      const user = await getCurrentUser(token);
-      set.status = 200;
-      return { data: user };
-    } catch (error) {
-      if (error instanceof UnauthorizedError) {
-        set.status = 401;
-        return { error: "Unauthorized" };
-      }
-
-      set.status = 500;
-      return { error: "Terjadi kesalahan pada server" };
-    }
-  });
+  .get("/api/users/current", ({ headers, set }) =>
+    withAuthenticatedToken(headers.authorization, set, getCurrentUser),
+  )
+  .delete("/api/users/logout", ({ headers, set }) =>
+    withAuthenticatedToken(headers.authorization, set, async (token) => {
+      await logoutUser(token);
+      return "OK";
+    }),
+  );
