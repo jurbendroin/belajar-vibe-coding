@@ -252,6 +252,19 @@ describe("Users API", () => {
       expect(logoutRes.status).toBe(200);
       expect(await logoutRes.json()).toEqual({ data: "OK" });
 
+      // s1 should be deleted from sessions and s2 should remain
+      const s1Rows = await db
+        .select()
+        .from(sessions)
+        .where(eq(sessions.token, s1));
+      expect(s1Rows.length).toBe(0);
+
+      const s2Rows = await db
+        .select()
+        .from(sessions)
+        .where(eq(sessions.token, s2));
+      expect(s2Rows.length).toBe(1);
+
       // s2 should still be valid
       const currentS2 = await app.handle(
         new Request("http://localhost/api/users/current", {
@@ -261,7 +274,7 @@ describe("Users API", () => {
       expect(currentS2.status).toBe(200);
     });
 
-    it("fails without Authorization header, with bad format, unknown token, or already logged out token", async () => {
+    it("fails without Authorization header, with bad format, or with unknown token", async () => {
       const headersList = [
         undefined,
         "invalid-format",
@@ -280,7 +293,9 @@ describe("Users API", () => {
         expect(res.status).toBe(401);
         expect(await res.json()).toEqual({ error: "Unauthorized" });
       }
+    });
 
+    it("fails when logging out again with an already logged out token", async () => {
       await registerTestUser();
       const token = (await loginTestUser()).body.data!;
       await app.handle(

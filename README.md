@@ -44,3 +44,9 @@ Backend API menggunakan **Bun**, **ElysiaJS**, **Drizzle ORM**, dan **MySQL**.
 ## Endpoint Tersedia
 - `GET /` — Cek apakah API aktif.
 - `GET /health` — Cek status server dan koneksi ke database MySQL.
+
+## Menjalankan Test
+```bash
+bun test
+```
+> **Peringatan:** Test pada `tests/users.test.ts` membersihkan isi tabel `sessions` dan `users` pada `DATABASE_URL` sebelum setiap skenario. Gunakan database khusus test/development agar data penting tidak terhapus.
