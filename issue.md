@@ -1,151 +1,205 @@
-# Fitur Get Current User (`GET /api/users/current`)
+﻿# Fitur Swagger UI untuk mencoba API dari browser
 
-## Tujuan
-Mengimplementasikan endpoint untuk mengambil data profil user yang sedang login berdasarkan token session yang dikirim melalui header `Authorization: Bearer <token>`.
+## Tujuan pengguna
 
-> **Konteks untuk implementor (Junior Programmer / Model AI):**
-> Project ini sudah memiliki:
-> - Tabel `users` (`id`, `name`, `email`, `password`, `created_at`) dan tabel `sessions` (`id`, `token`, `user_id`, `created_at`) di `src/db/schema.ts`.
-> - Fitur registrasi (`POST /api/users`) dan login (`POST /api/users/login`) di `src/services/users-service.ts` dan `src/routes/users-route.ts`.
-> - `src/index.ts` yang sudah mendaftarkan `.use(usersRoutes)`.
->
-> **Catatan penting terkait token:** Token login disimpan di tabel **`sessions`** (kolom `sessions.token` yang berelasi ke `users.id`), **bukan** di tabel `users`. Oleh karena itu, **tidak perlu mengubah skema database** dan **tidak perlu menginstal dependency baru**.
+Sebagai pengembang yang baru memakai API ini, saya ingin membuka satu halaman, melihat format permintaan dan respons, lalu mencoba registrasi, login, membaca profil, dan logout tanpa menulis kode klien.
 
----
+| Alamat yang akan dibuat | Hasil yang diharapkan |
+| --- | --- |
+| `GET /swagger` | HTTP 200, halaman Swagger UI dengan tombol **Try it out** dan **Authorize** |
+| `GET /swagger/json` | HTTP 200, dokumen OpenAPI berbentuk JSON yang dipakai halaman tersebut dan dapat diimpor ke klien API |
 
-## Spesifikasi Teknis
+Kedua alamat dapat dibuka tanpa login. Contoh lokal memakai `http://localhost:3000`. Jika `PORT` berbeda, gunakan port server yang sedang berjalan. Permintaan dari Swagger UI harus menuju server tempat halaman dibuka.
 
-### 1. Kontrak API
+> **Batas pekerjaan** — Tambahkan dokumentasi dan tesnya. Pertahankan URL, validasi, status HTTP, format respons, dan autentikasi yang ada. Tidak diperlukan perubahan service, skema database, migrasi, atau frontend terpisah.
 
-- **Endpoint:** `GET /api/users/current`
-- **Header Wajib:**
-  ```http
-  Authorization: Bearer <token>
-  ```
-- **Response Body (Success — HTTP `200`):**
-  ```json
-  {
-    "data": {
-      "id": 1,
-      "name": "Eko",
-      "email": "eko@locahost",
-      "created_at": "2026-12-25T00:37:54.000Z"
-    }
-  }
-  ```
-  *(Pastikan field `password` **tidak pernah** ikut dikembalikan, dan nama field waktu menggunakan `created_at` sesuai kontrak.)*
-- **Response Body (Error — HTTP `401`):**
-  ```json
-  {
-    "error": "Unauthorized"
-  }
-  ```
-  *(Catatan: pada draft awal tertulis `"Unthorized"`; diimplementasikan menggunakan ejaan standar `"Unauthorized"`.)*
+## 1. Kenali aplikasi yang akan didokumentasikan
 
-### 2. Struktur Folder & Penamaan File
-Pertahankan konvensi yang sudah ada di dalam `src/`:
-- `src/routes/` — routing ElysiaJS, format nama `<resource>-route.ts`
-- `src/services/` — logika bisnis & query database, format nama `<resource>-service.ts`
+- [ ] Baca [package.json](package.json) dan [src/index.ts](src/index.ts). Perintah `bun run dev` dan `bun run start` menjalankan `src/index.ts`.
+- [ ] Ikuti pendaftaran rute di [health.ts](src/routes/health.ts) dan [users-route.ts](src/routes/users-route.ts). Periksa [users-service.ts](src/services/users-service.ts) untuk memahami isi profil dan siklus hidup token.
+- [ ] Siapkan dependensi dengan `bun install` dan konfigurasi `.env` sesuai [README](README.md). Gunakan database lokal khusus percobaan. Pastikan `bun run dev` menghasilkan `{"message":"API is running"}` di `GET /`. Hentikan server dengan Ctrl+C sebelum melanjutkan.
 
-```text
-src/
-├── db/
-│   ├── index.ts              # tidak perlu diubah
-│   └── schema.ts             # tidak perlu diubah (tabel users & sessions sudah ada)
-├── routes/
-│   ├── health.ts             # tidak perlu diubah
-│   └── users-route.ts        # UPDATE: tambah route GET /api/users/current
-├── services/
-│   └── users-service.ts      # UPDATE: tambah UnauthorizedError & getCurrentUser
-└── index.ts                  # tidak perlu diubah (sudah .use(usersRoutes))
+**Hindari salah memilih server.** [src/server.ts](src/server.ts) dipakai oleh `tests/server.test.ts` dan memiliki rute berbeda. Biarkan file itu tetap seperti semula. Jangan memasukkan `GET /users/` atau respons health berisi `timestamp` ke Swagger.
+
+## 2. Pasang plugin dan siapkan aplikasi yang bisa diuji
+
+- [ ] Jalankan perintah berikut dari direktori utama. Plugin dipakai saat server berjalan sehingga masuk ke `dependencies`. Sertakan perubahan `package.json` dan `bun.lock`.
+
+```powershell
+bun add @elysia/openapi@1.4.17
 ```
 
----
+Versi ini mendukung Elysia 1.4.34 yang tercatat di `bun.lock`. [Plugin OpenAPI Elysia](https://elysiajs.com/plugins/openapi) menghasilkan spesifikasi dari rute. Swagger UI menampilkan spesifikasi itu di browser. Pilih provider secara eksplisit karena tampilan bawaan adalah Scalar. [Plugin Swagger lama](https://elysiajs.com/plugins/swagger) sudah tidak dipelihara.
 
-## Catatan Penting / Hal yang Perlu Dihindari
-1. **Jangan membuat kolom `token` di tabel `users`.** Gunakan tabel `sessions` (`innerJoin` antara `sessions` dan `users` lewat `sessions.userId = users.id`).
-2. **Import database harus tetap dari `../db/index`**, bukan `../db`, karena ada file `src/db.ts` di repo ini yang dapat menimpa resolusi modul folder `src/db/`.
-3. **Jangan kembalikan kolom `password`** ke response API. Pilih hanya `id`, `name`, `email`, dan `createdAt` saat melakukan query Drizzle.
-4. **Perhatikan penamaan field response:** properti Drizzle di `src/db/schema.ts` adalah `createdAt` (camelCase), sedangkan kontrak API meminta `created_at` (snake_case). Lakukan mapping saat mengembalikan object user.
-5. **Parsing header `Authorization` harus ketat tapi aman:**
-   - Jika header tidak ada → `401` `{ "error": "Unauthorized" }`.
-   - Jika tidak diawali `"Bearer "` (atau token setelah `"Bearer "` kosong/spasi saja) → `401` `{ "error": "Unauthorized" }`.
-   - Jika token tidak ditemukan di tabel `sessions` → `401` `{ "error": "Unauthorized" }`.
-6. **Jangan mengubah perilaku `POST /api/users` dan `POST /api/users/login`** yang sudah berjalan.
-7. **Out of scope:** jangan menambahkan middleware global, JWT, refresh token, atau endpoint logout pada issue ini.
+- [ ] Buat `src/app.ts`. Pindahkan pembuatan instance Elysia, rute `/`, dan kedua pemanggilan `.use(...Routes)` dari `src/index.ts` ke sana. Ekspor `app` tanpa memanggil `.listen()`. Gunakan satu instance yang sama untuk server dan tes dokumentasi.
+- [ ] Di `src/index.ts`, impor `app` dari `./app`. Pertahankan pembacaan `PORT`, `app.listen(port)`, log alamat server, dan ekspor tipe `App`. Hapus pendaftaran rute yang sudah dipindah.
+- [ ] Di `src/app.ts`, daftarkan plugin sebelum rute aplikasi. Gunakan konfigurasi awal berikut. Tambahkan metadata rute di tahap berikutnya.
 
----
+```ts
+import { openapi } from "@elysia/openapi";
+import { Elysia } from "elysia";
+import { healthRoutes } from "./routes/health";
+import { usersRoutes } from "./routes/users-route";
 
-## Tahapan Implementasi
+export const app = new Elysia()
+  .use(openapi({
+    provider: "swagger-ui",
+    path: "/swagger",
+    specPath: "/swagger/json",
+    documentation: {
+      info: {
+        title: "Belajar Vibe Coding API",
+        version: "1.0.0",
+        description: "Daftar, login, lalu masukkan nilai data dari respons login ke Authorize.",
+      },
+      tags: [
+        { name: "Sistem", description: "Status aplikasi dan koneksi MySQL" },
+        { name: "Pengguna", description: "Akun dan sesi pengguna" },
+      ],
+      components: {
+        securitySchemes: {
+          bearerAuth: {
+            type: "http",
+            scheme: "bearer",
+            description: "Tempel token sesi saja, tanpa awalan Bearer.",
+          },
+        },
+      },
+    },
+  }))
+  .get("/", () => ({ message: "API is running" }))
+  .use(healthRoutes)
+  .use(usersRoutes);
+```
 
-### Tahap 1: Tambahkan Logika `getCurrentUser` di `src/services/users-service.ts`
-Ikuti pola yang sudah ada pada `EmailAlreadyExistsError` dan `InvalidCredentialsError`:
-- [ ] Pastikan import `db` tetap dari `../db/index`, dan `sessions`, `users` dari `../db/schema`.
-- [ ] Tambahkan interface `CurrentUser`:
-  - `id: number`
-  - `name: string`
-  - `email: string`
-  - `created_at: Date`
-- [ ] Tambahkan custom error `UnauthorizedError extends Error` dengan pesan `"Unauthorized"` dan `this.name = "UnauthorizedError"`.
-- [ ] Tambahkan fungsi `export async function getCurrentUser(token: string): Promise<CurrentUser>`:
-  1. Jika `!token.trim()`, lempar `new UnauthorizedError()`.
-  2. Query gabungan (`innerJoin`) dari tabel `sessions` ke tabel `users` berdasarkan `eq(sessions.userId, users.id)` dan filter `eq(sessions.token, token)` dengan `.limit(1)`:
-     - Select hanya: `id: users.id`, `name: users.name`, `email: users.email`, `createdAt: users.createdAt`.
-  3. Jika hasil query kosong, lempar `new UnauthorizedError()`.
-  4. Kembalikan object sesuai format API:
-     ```ts
-     return {
-       id: user.id,
-       name: user.name,
-       email: user.email,
-       created_at: user.createdAt,
-     };
-     ```
+**Periksa hasil tahap ini.** Jalankan `bun run dev`. Buka [Swagger UI lokal](http://localhost:3000/swagger) dan [JSON lokal](http://localhost:3000/swagger/json). Pastikan tampilan Swagger muncul, JSON memiliki `openapi`, `info`, dan `paths`, serta server hanya membuka satu port. Jangan menetapkan alamat localhost di `documentation.servers` agar URL tetap benar saat host atau port berubah.
 
-### Tahap 2: Tambahkan Endpoint `GET /api/users/current` di `src/routes/users-route.ts`
-- [ ] Import `UnauthorizedError` dan `getCurrentUser` dari `../services/users-service`.
-- [ ] Chain `.get("/api/users/current", ...)` pada `usersRoutes` yang sudah ada (sehingga otomatis terdaftar lewat `.use(usersRoutes)` di `src/index.ts`).
-- [ ] Di dalam handler `async ({ headers, set }) => { ... }`:
-  1. Ambil nilai header `const authorization = headers.authorization;`.
-  2. Validasi format `Bearer <token>`:
-     - Pastikan `authorization` ada dan diawali `"Bearer "` (misal `authorization.startsWith("Bearer ")`).
-     - Ambil token: `const token = authorization.slice("Bearer ".length).trim();`.
-     - Jika tidak valid atau `token` kosong: atur `set.status = 401` dan return `{ error: "Unauthorized" }`.
-  3. Panggil `const user = await getCurrentUser(token)`.
-  4. Jika berhasil: atur `set.status = 200` dan return `{ data: user }`.
-  5. Jika tertangkap `error instanceof UnauthorizedError`: atur `set.status = 401` dan return `{ error: "Unauthorized" }`.
-  6. Jika error tak terduga lainnya: atur `set.status = 500` dan return `{ error: "Terjadi kesalahan pada server" }` (jangan bocorkan stack trace atau detail DB).
+## 3. Dokumentasikan enam operasi
 
-### Tahap 3: Verifikasi & Pengujian
-- [ ] Jalankan pengecekan tipe TypeScript:
-  ```bash
-  bun run typecheck
-  ```
-  Pastikan tidak ada error.
-- [ ] Jalankan server (`bun run dev` atau `bun run start`).
-- [ ] Dapatkan token valid dengan login melalui `POST /api/users/login` (atau gunakan token yang sudah ada di tabel `sessions`).
-- [ ] Uji semua skenario berikut terhadap `GET /api/users/current`:
-  1. **Token valid** (`Authorization: Bearer <token-valid>`):
-     - HTTP status `200`.
-     - Body berisi `{ "data": { "id", "name", "email", "created_at" } }`.
-     - Pastikan **tidak ada** field `password` di response.
-  2. **Tanpa header `Authorization`**:
-     - HTTP status `401`.
-     - Body `{ "error": "Unauthorized" }`.
-  3. **Format header salah** (misal `Authorization: <token>` tanpa `Bearer `, atau `Authorization: Bearer ` kosong):
-     - HTTP status `401`.
-     - Body `{ "error": "Unauthorized" }`.
-  4. **Token tidak ditemukan / palsu** (`Authorization: Bearer token-tidak-valid`):
-     - HTTP status `401`.
-     - Body `{ "error": "Unauthorized" }`.
-- [ ] Pastikan endpoint `POST /api/users` dan `POST /api/users/login` tetap berjalan normal.
+- [ ] Tambahkan opsi `detail` pada argumen ketiga setiap `.get()`, `.post()`, dan `.delete()`. Untuk kedua POST, tambahkan `detail` **sejajar dengan** `body` dalam objek opsi yang sudah ada. Pertahankan `t.Object` beserta aturan validasinya.
+- [ ] Isi `tags`, `summary`, dan `description` dalam bahasa Indonesia. Gunakan tabel berikut sebagai daftar pemeriksaan. Semua kode di kolom terakhir perlu muncul di bagian **Responses**.
 
----
+| File | Operasi | Tag dan ringkasan | Sukses dan contoh JSON | Error |
+| --- | --- | --- | --- | --- |
+| `src/app.ts` | `GET /` | Sistem · Cek server | 200 `{"message":"API is running"}` | — |
+| `src/routes/health.ts` | `GET /health` | Sistem · Cek koneksi MySQL | 200 `{"status":"ok","database":"connected"}` | 503 |
+| `src/routes/users-route.ts` | `POST /api/users` | Pengguna · Daftarkan akun | 201 `{"data":"OK"}` | 400, 422, 500 |
+| `src/routes/users-route.ts` | `POST /api/users/login` | Pengguna · Buat sesi baru | 200 `{"data":"00000000-0000-4000-8000-000000000001"}` | 400, 401, 422, 500 |
+| `src/routes/users-route.ts` | `GET /api/users/current` | Pengguna · Ambil profil sendiri | 200 `{"data":{"id":1,"name":"Sari","email":"sari@example.com","created_at":"2026-01-01T00:00:00.000Z"}}` | 401, 500 |
+| `src/routes/users-route.ts` | `DELETE /api/users/logout` | Pengguna · Akhiri sesi aktif | 200 `{"data":"OK"}` | 401, 500 |
 
-## Kriteria Selesai (Acceptance Criteria)
-- [ ] `GET /api/users/current` dengan `Authorization: Bearer <token-valid>` mengembalikan HTTP `200` dan `{ "data": { "id", "name", "email", "created_at" } }` tanpa field `password`.
-- [ ] `GET /api/users/current` tanpa header, format header salah, atau token tidak ditemukan di tabel `sessions` mengembalikan HTTP `401` dan `{ "error": "Unauthorized" }`.
-- [ ] Tidak ada perubahan skema database (tetap memakai tabel `users` dan `sessions` yang sudah ada).
-- [ ] Logika bisnis & query database berada di `src/services/users-service.ts`, sedangkan routing & parsing header HTTP berada di `src/routes/users-route.ts`.
-- [ ] `bun run typecheck` lulus tanpa error.
-- [ ] Endpoint `POST /api/users` dan `POST /api/users/login` tidak terpengaruh dan tetap berfungsi.
+### Body permintaan
+
+- [ ] Sediakan contoh yang dapat langsung diedit melalui **Try it out**. Gunakan nilai contoh pada skema field yang ada. Periksa hasil akhirnya di `requestBody.content["application/json"]`. Jangan membuat skema validasi kedua.
+
+| Operasi | Contoh body JSON |
+| --- | --- |
+| Registrasi | `{"name":"Sari","email":"sari@example.com","password":"contoh-lokal-123"}` |
+| Login | `{"email":"sari@example.com","password":"contoh-lokal-123"}` |
+
+Semua field pada masing-masing contoh wajib diisi. `name` dan `email` bertipe string dengan panjang 1–255 karakter. `password` minimal satu karakter. Jangan menambah validasi format email atau batas panjang password dalam pekerjaan ini.
+
+### Respons dan pesan kesalahan
+
+- [ ] Gunakan `detail.responses` untuk menjelaskan status, skema, dan contoh tanpa mengubah validasi respons saat aplikasi berjalan. Setiap status memiliki `description`. Untuk JSON gunakan `content["application/json"]` dengan `schema` dan `example`. Berikut contoh satu entri untuk registrasi.
+
+```ts
+"201": {
+  description: "Akun berhasil dibuat",
+  content: {
+    "application/json": {
+      schema: {
+        type: "object",
+        required: ["data"],
+        properties: { data: { type: "string", enum: ["OK"] } },
+      },
+      example: { data: "OK" },
+    },
+  },
+}
+```
+
+- [ ] Pastikan registrasi menampilkan sukses **201**. Periksa JSON hasil plugin untuk memastikan tidak ada sukses 200 tambahan pada registrasi. Gunakan `integer` untuk ID profil dan `string` dengan `format: "date-time"` untuk `created_at`. Profil hanya memuat empat field pada tabel.
+- [ ] Lengkapi respons error berdasarkan kondisi berikut. Untuk status yang punya beberapa bentuk respons, jelaskan tiap penyebab pada status yang sama. Hindari dua properti dengan kunci `400` yang saling menimpa.
+
+| Status | Kondisi | Contoh atau panduan |
+| --- | --- | --- |
+| 400 | Email sudah terdaftar | `{"error":"Email sudah terdaftar"}` |
+| 400 / 422 | JSON rusak atau input tidak lolos validasi pada POST | Periksa respons Elysia dengan JSON rusak dan body `{}`. Gunakan contoh yang sudah dibersihkan dari data sensitif. Formatnya bisa berbeda dari error aplikasi. |
+| 401 | Login gagal | `{"error":"Email atau password salah"}` |
+| 401 | Profil atau logout tanpa sesi valid | `{"error":"Unauthorized"}` |
+| 500 | Kesalahan internal pada rute pengguna | `{"error":"Terjadi kesalahan pada server"}` |
+| 503 | Koneksi MySQL gagal saat cek kesehatan | `{"status":"error","database":"disconnected"}` |
+
+## 4. Aktifkan Authorize untuk profil dan logout
+
+- [ ] Tambahkan `security` hanya di `detail` milik profil dan logout. Nama `bearerAuth` harus sama persis dengan nama di `components.securitySchemes`. Contoh untuk profil, dilengkapi dengan `responses` dari tahap 3.
+
+```ts
+detail: {
+  tags: ["Pengguna"],
+  summary: "Ambil profil sendiri",
+  description: "Memerlukan token sesi dari POST /api/users/login.",
+  security: [{ bearerAuth: [] }],
+}
+```
+
+- [ ] Biarkan empat operasi lainnya publik. Jangan menambahkan `security` global, parameter manual `Authorization`, atau validasi header baru. Pertahankan respons 401 dari handler saat token tidak ada.
+- [ ] Jelaskan bahwa token sesi berupa UUID yang tersimpan di tabel `sessions`. Setiap login membuat sesi baru. Logout hanya menghapus sesi yang dikirim. Jangan memberi label JWT atau menetapkan masa berlaku yang tidak ada di kode.
+- [ ] Pastikan Swagger UI mengirim satu header `Authorization: Bearer <token>`. Jangan menyimpan token asli di contoh, konfigurasi, tangkapan layar, atau repositori. Biarkan penyimpanan otorisasi lintas pemuatan halaman dinonaktifkan.
+
+## 5. Tambahkan tes otomatis
+
+Buat `tests/swagger.test.ts` dengan `bun:test`. Impor aplikasi dari `../src/app` agar tes memakai konfigurasi yang sama tanpa membuka port. Variabel `DATABASE_URL` harus tersedia saat modul database diimpor. Tes dokumentasi cukup memanggil dua URL dokumentasi tanpa mengubah isi tabel.
+
+```ts
+import { expect, it } from "bun:test";
+import { app } from "../src/app";
+
+it("menyediakan spesifikasi OpenAPI", async () => {
+  const res = await app.handle(new Request("http://localhost/swagger/json"));
+  expect(res.status).toBe(200);
+  expect(res.headers.get("content-type")).toContain("application/json");
+  const spec = await res.json();
+  expect(spec).toHaveProperty("paths./health.get");
+});
+```
+
+Lengkapi contoh tersebut dengan pengujian berikut.
+
+- [ ] `GET /swagger` menghasilkan 200, `text/html`, dan penanda Swagger UI seperti `swagger-ui`. Hindari membandingkan seluruh HTML yang dapat berubah saat plugin diperbarui.
+- [ ] JSON memuat versi OpenAPI, judul, versi API, serta keenam pasangan path dan metode pada tabel. Gunakan nama metode huruf kecil seperti `spec.paths["/api/users"].post`. Pastikan rute dokumentasi sendiri dan `/users/` tidak muncul sebagai operasi bisnis.
+- [ ] Periksa ringkasan, tag, kode sukses dan error tiap operasi. Periksa field wajib kedua POST, status 201 untuk registrasi, 503 untuk health, serta ketiadaan `password` dalam skema dan contoh respons profil.
+- [ ] Pastikan skema `bearerAuth` bertipe `http` dengan `scheme: "bearer"`. Hanya profil dan logout yang mensyaratkannya. Pastikan empat operasi publik tidak mewarisi kewajiban login.
+- [ ] Jalankan tes baru dan pemeriksaan TypeScript dari direktori utama.
+
+```powershell
+bun test ./tests/swagger.test.ts
+bunx tsc --noEmit
+```
+
+> **Perhatian sebelum menjalankan semua tes** — `tests/users.test.ts` menghapus seluruh baris tabel `sessions` dan `users` sebelum setiap skenario. Ikuti blok PowerShell di [README bagian Menjalankan tes](README.md#menjalankan-tes) untuk mengarahkan `DATABASE_URL` ke database khusus tes, menjalankan `db:push`, lalu `bun test ./tests`. Jangan menggunakan database berisi data penting.
+
+## 6. Uji alur pengguna di browser
+
+Jalankan `bun run dev` dengan database percobaan yang sudah disiapkan. **Execute** mengirim permintaan sungguhan. Pilih alamat email baru setiap kali mengulang registrasi.
+
+| Langkah | Tindakan di Swagger UI | Hasil yang diharapkan |
+| --- | --- | --- |
+| 1 | Buka `/swagger` tanpa login. Buka grup Sistem dan jalankan `GET /health` melalui **Try it out → Execute**. | UI menampilkan dua grup. Jika MySQL tersedia, status 200 dan `database: "connected"`. |
+| 2 | Jalankan `GET /api/users/current` tanpa token. | 401, `Unauthorized`. |
+| 3 | Jalankan registrasi dengan contoh body, lalu ulangi dengan email yang sama. | Pertama 201, berikutnya 400 dengan pesan email sudah terdaftar. |
+| 4 | Login dengan email dan password tadi. | 200. Salin hanya nilai `data` tanpa tanda kutip. |
+| 5 | Klik **Authorize**, tempel token tanpa awalan `Bearer`, konfirmasi, lalu tutup dialog. Jalankan permintaan profil. | 200. Profil sesuai akun dan tidak memuat password. |
+| 6 | Jalankan `DELETE /api/users/logout` lalu ulangi permintaan profil dengan token yang sama. | Logout 200, profil berikutnya 401. |
+| 7 | Bersihkan token melalui **Authorize → Logout**. | Swagger UI berhenti mengirim token. Tombol ini hanya membersihkan kredensial di UI. |
+
+Jika halaman kosong, periksa apakah `/swagger/json` mengembalikan JSON dan apakah browser berhasil memuat JavaScript serta CSS Swagger UI. Jika profil selalu 401, periksa nama skema dan kemungkinan awalan `Bearer` terkirim dua kali.
+
+## 7. Perbarui README dan periksa hasil akhir
+
+- [ ] Tambahkan bagian **Swagger UI** di [README.md](README.md) setelah cara menjalankan aplikasi. Cantumkan kedua URL, penyesuaian `PORT`, dan urutan registrasi → login → Authorize → profil → logout. Ingatkan pengguna bahwa **Execute** dapat mengubah data.
+- [ ] Perbarui struktur file untuk `src/app.ts` dan `tests/swagger.test.ts`, daftar dependensi, serta cara menjalankan tes dokumentasi.
+- [ ] Tinjau `git status --short`, `git diff`, dan `git diff --check`. Pastikan file baru ikut disertakan dan tidak ada kredensial atau perubahan database.
+
+**Kriteria selesai** — Pengguna baru bisa mengikuti README dan menyelesaikan alur tahap 6 dari browser. JSON dan UI menampilkan kontrak enam operasi yang sama. Tes lama dan baru lulus, pemeriksaan TypeScript selesai tanpa error, dan perilaku API yang sudah ada tetap sama. Sertakan hasil pemeriksaan dan pengujian manual dalam deskripsi PR.
