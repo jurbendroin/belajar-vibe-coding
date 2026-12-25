@@ -70,8 +70,8 @@ export const usersRoutes = new Elysia().post(
   },
   {
     body: t.Object({
-      name: t.String({ minLength: 1 }),
-      email: t.String({ minLength: 1 }),
+      name: t.String({ minLength: 1, maxLength: 255 }),
+      email: t.String({ minLength: 1, maxLength: 255 }),
       password: t.String({ minLength: 1 }),
     }),
   },
@@ -95,7 +95,7 @@ export const usersRoutes = new Elysia().post(
     },
     {
       body: t.Object({
-        email: t.String({ minLength: 1 }),
+        email: t.String({ minLength: 1, maxLength: 255 }),
         password: t.String({ minLength: 1 }),
       }),
     },

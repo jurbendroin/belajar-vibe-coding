@@ -97,4 +97,32 @@ describe("User Auth & Logout API", () => {
     expect(logoutAgain.status).toBe(401);
     expect(await logoutAgain.json()).toEqual({ error: "Unauthorized" });
   });
+
+  it("rejects registration when name or email exceeds 255 characters", async () => {
+    const longNameRes = await app.handle(
+      new Request("http://localhost/api/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "a".repeat(300),
+          email: `long-name-${crypto.randomUUID()}@localhost`,
+          password: "secret",
+        }),
+      }),
+    );
+    expect([400, 422]).toContain(longNameRes.status);
+
+    const longEmailRes = await app.handle(
+      new Request("http://localhost/api/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "Valid Name",
+          email: `${"a".repeat(250)}@localhost`,
+          password: "secret",
+        }),
+      }),
+    );
+    expect([400, 422]).toContain(longEmailRes.status);
+  });
 });
