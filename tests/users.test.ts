@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
 import { Elysia } from "elysia";
 import { db } from "../src/db/index";
@@ -11,11 +11,7 @@ const testEmail = `test-${crypto.randomUUID()}@localhost`;
 describe("User Auth & Logout API", () => {
   let token = "";
 
-  afterAll(async () => {
-    await db.delete(users).where(eq(users.email, testEmail));
-  });
-
-  it("registers and logs in a user", async () => {
+  beforeAll(async () => {
     const regRes = await app.handle(
       new Request("http://localhost/api/users", {
         method: "POST",
@@ -42,11 +38,16 @@ describe("User Auth & Logout API", () => {
     token = loginBody.data;
   });
 
-  it("rejects logout without or with invalid Authorization header", async () => {
+  afterAll(async () => {
+    await db.delete(users).where(eq(users.email, testEmail));
+  });
+
+  it("rejects logout without, invalid, or unknown Authorization token", async () => {
     const noHeader = await app.handle(
       new Request("http://localhost/api/users/logout", { method: "DELETE" }),
     );
     expect(noHeader.status).toBe(401);
+    expect(await noHeader.json()).toEqual({ error: "Unauthorized" });
 
     const badFormat = await app.handle(
       new Request("http://localhost/api/users/logout", {
@@ -55,6 +56,18 @@ describe("User Auth & Logout API", () => {
       }),
     );
     expect(badFormat.status).toBe(401);
+    expect(await badFormat.json()).toEqual({ error: "Unauthorized" });
+
+    const unknownToken = await app.handle(
+      new Request("http://localhost/api/users/logout", {
+        method: "DELETE",
+        headers: {
+          Authorization: "Bearer 00000000-0000-0000-0000-000000000000",
+        },
+      }),
+    );
+    expect(unknownToken.status).toBe(401);
+    expect(await unknownToken.json()).toEqual({ error: "Unauthorized" });
   });
 
   it("logs out successfully with case-insensitive Bearer prefix and invalidates token", async () => {
@@ -73,6 +86,7 @@ describe("User Auth & Logout API", () => {
       }),
     );
     expect(currentAfter.status).toBe(401);
+    expect(await currentAfter.json()).toEqual({ error: "Unauthorized" });
 
     const logoutAgain = await app.handle(
       new Request("http://localhost/api/users/logout", {
@@ -81,5 +95,6 @@ describe("User Auth & Logout API", () => {
       }),
     );
     expect(logoutAgain.status).toBe(401);
+    expect(await logoutAgain.json()).toEqual({ error: "Unauthorized" });
   });
 });
