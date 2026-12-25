@@ -1,4 +1,4 @@
-﻿# Belajar Vibe Coding
+# Belajar Vibe Coding
 
 Backend REST API untuk registrasi dan autentikasi pengguna. Pengguna dapat masuk dari beberapa perangkat, mengambil profil sendiri, dan keluar dari satu sesi tanpa memutus sesi lainnya. Aplikasi menyimpan akun dan sesi di MySQL.
 
@@ -49,6 +49,18 @@ Invoke-RestMethod http://localhost:3000/health
 ```
 
 Jika koneksi berhasil, respons berisi `{"status":"ok","database":"connected"}`. Jika mendapat HTTP 503, periksa layanan MySQL, nama database, dan kredensial di `.env`. Pemeriksaan ini menjalankan `SELECT 1` sehingga tidak memeriksa kelengkapan tabel.
+
+## Swagger UI
+
+Buka [Swagger UI](http://localhost:3000/swagger) atau unduh [spesifikasi OpenAPI JSON](http://localhost:3000/swagger/json). Sesuaikan port dengan nilai `PORT`. Halaman dokumentasi dapat dibuka tanpa login.
+
+**Execute mengirim permintaan sungguhan dan dapat mengubah data.** Gunakan database percobaan. Buka operasi yang diinginkan, klik **Try it out**, edit input, lalu klik **Execute**.
+
+1. Daftarkan akun lewat `POST /api/users` dengan email baru.
+2. Gunakan email dan password tadi di `POST /api/users/login`. Salin isi `data` tanpa tanda kutip.
+3. Klik **Authorize**, tempel token saja tanpa awalan Bearer, lalu konfirmasi dan tutup dialog.
+4. Jalankan `GET /api/users/current` untuk melihat profil.
+5. Jalankan `DELETE /api/users/logout`. Permintaan profil dengan token yang sama sekarang menghasilkan 401. Bersihkan token di **Authorize ? Logout**.
 
 ## Referensi API
 
@@ -107,10 +119,12 @@ Contoh respons profil sebelum logout
 
 ## Arsitektur dan struktur file
 
-[src/index.ts](src/index.ts) merakit aplikasi Elysia dan membuka port HTTP. Untuk permintaan pengguna, route memvalidasi input dan membaca header, service menjalankan logika akun serta sesi, lalu Drizzle mengakses MySQL melalui pool koneksi. Route mengubah hasil atau error dari service menjadi respons HTTP.
+[src/app.ts](src/app.ts) merakit aplikasi Elysia dan [src/index.ts](src/index.ts) membuka port HTTP. Untuk permintaan pengguna, route memvalidasi input dan membaca header, service menjalankan logika akun serta sesi, lalu Drizzle mengakses MySQL melalui pool koneksi. Route mengubah hasil atau error dari service menjadi respons HTTP.
 
 ```text
 src/
+  app.ts                    Aplikasi Elysia dan konfigurasi Swagger UI
+  responses.ts              Skema dan contoh respons OpenAPI
   index.ts                  Titik masuk dev dan start
   routes/
     health.ts               Pemeriksaan koneksi database
@@ -124,6 +138,7 @@ src/
   db.ts                     Koneksi server terpisah melalui MYSQL_*
   schema.ts                 Skema users untuk server terpisah
 tests/
+  swagger.test.ts           Tes Swagger UI dan spesifikasi OpenAPI
   server.test.ts            Tes halaman utama dan kesehatan server terpisah
   users.test.ts             Tes integrasi rute pengguna dengan MySQL
 drizzle/
@@ -167,6 +182,7 @@ Untuk mengelola skema, `bun run db:generate` membuat file migrasi dari perubahan
 | TypeScript dan `@types/bun` | Tipe data aplikasi dan deklarasi API Bun |
 | Bun | Runtime, pengelola paket, mode watch, hashing dan verifikasi password |
 | `bun:test` | Test runner dan assertion bawaan Bun |
+| `@elysia/openapi` | Menghasilkan spesifikasi OpenAPI dan Swagger UI |
 | `elysia` | Server HTTP, routing, dan validasi body dengan `t.Object` |
 | `drizzle-orm` | Definisi tabel dan query SQL bertipe |
 | `mysql2` | Driver MySQL dengan API Promise dan pool koneksi |
@@ -196,6 +212,7 @@ Server HTTP tidak perlu dijalankan karena tes memanggil `app.handle()` langsung.
 | Perintah | Cakupan |
 | --- | --- |
 | `bun test ./tests/users.test.ts` | Registrasi, validasi, hash password, login, beberapa sesi, profil, token tidak valid, dan logout |
+| `bun test ./tests/swagger.test.ts` | Swagger UI dan kontrak enam operasi tanpa membuka port |
 | `bun test ./tests/server.test.ts` | Pesan sambutan dan timestamp dari `src/server.ts` |
 
 Tes server belum memeriksa koneksi MySQL pada `/health` di aplikasi utama. Gunakan pemeriksaan HTTP pada bagian [Menjalankan aplikasi](#menjalankan-aplikasi) untuk memverifikasinya.

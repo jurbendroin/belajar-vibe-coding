@@ -1,3 +1,4 @@
+import { jsonResponse, profileResponse } from "../responses";
 import { Elysia, t } from "elysia";
 import {
   EmailAlreadyExistsError,
@@ -44,6 +45,19 @@ async function withAuthenticatedToken<T>(
   }
 }
 
+const serverError = jsonResponse("Kesalahan internal", { error: "Terjadi kesalahan pada server" });
+const sessionErrors = {
+  401: jsonResponse("Token tidak ada atau tidak valid", { error: "Unauthorized" }),
+  500: serverError,
+};
+const invalidBody = jsonResponse("Body tidak memenuhi skema", {
+  type: "validation", on: "body", message: "Expected string",
+});
+const badJson = {
+  description: "JSON rusak",
+  content: { "text/plain": { schema: { type: "string" as const }, example: "Bad Request" } },
+};
+
 export const usersRoutes = new Elysia().post(
   "/api/users",
   async ({ body, set }) => {
@@ -69,10 +83,27 @@ export const usersRoutes = new Elysia().post(
     }
   },
   {
+    detail: {
+      tags: ["Pengguna"],
+      summary: "Daftarkan akun",
+      description: "Gunakan email yang belum terdaftar. Login setelah berhasil membuat akun.",
+      responses: {
+        201: jsonResponse("Akun berhasil dibuat", { data: "OK" }),
+        400: {
+          description: "JSON rusak atau email sudah terdaftar",
+          content: {
+            ...badJson.content,
+            ...jsonResponse("Email duplikat", { error: "Email sudah terdaftar" }).content,
+          },
+        },
+        422: invalidBody,
+        500: serverError,
+      },
+    },
     body: t.Object({
-      name: t.String({ minLength: 1, maxLength: 255 }),
-      email: t.String({ minLength: 1, maxLength: 255 }),
-      password: t.String({ minLength: 1 }),
+      name: t.String({ example: "Sari", minLength: 1, maxLength: 255 }),
+      email: t.String({ example: "sari@example.com", minLength: 1, maxLength: 255 }),
+      password: t.String({ example: "contoh-lokal-123", minLength: 1 }),
     }),
   },
 )
@@ -94,18 +125,54 @@ export const usersRoutes = new Elysia().post(
       }
     },
     {
+      detail: {
+        tags: ["Pengguna"],
+        summary: "Buat sesi baru",
+        description: "Setiap login membuat token UUID di tabel sessions. Salin nilai data ke Authorize tanpa awalan Bearer.",
+        responses: {
+          200: jsonResponse("Token sesi", { data: "00000000-0000-4000-8000-000000000001" }),
+          400: badJson,
+          401: jsonResponse("Login gagal", { error: "Email atau password salah" }),
+          422: invalidBody,
+          500: serverError,
+        },
+      },
       body: t.Object({
-        email: t.String({ minLength: 1, maxLength: 255 }),
-        password: t.String({ minLength: 1 }),
+        email: t.String({ example: "sari@example.com", minLength: 1, maxLength: 255 }),
+        password: t.String({ example: "contoh-lokal-123", minLength: 1 }),
       }),
     },
   )
   .get("/api/users/current", ({ headers, set }) =>
     withAuthenticatedToken(headers.authorization, set, getCurrentUser),
+    {
+      detail: {
+        tags: ["Pengguna"],
+        summary: "Ambil profil sendiri",
+        description: "Mengambil profil pemilik token sesi tanpa hash password.",
+        security: [{ bearerAuth: [] }],
+        responses: {
+          200: profileResponse,
+          ...sessionErrors,
+        },
+      },
+    },
   )
   .delete("/api/users/logout", ({ headers, set }) =>
     withAuthenticatedToken(headers.authorization, set, async (token) => {
       await logoutUser(token);
       return "OK";
     }),
+    {
+      detail: {
+        tags: ["Pengguna"],
+        summary: "Akhiri sesi aktif",
+        description: "Menghapus sesi untuk token yang dikirim. Sesi lainnya tetap aktif.",
+        security: [{ bearerAuth: [] }],
+        responses: {
+          200: jsonResponse("Sesi diakhiri", { data: "OK" }),
+          ...sessionErrors,
+        },
+      },
+    },
   );
